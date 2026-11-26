@@ -1,15 +1,21 @@
 """Tests for decisions and mistake counts, on hand-computed examples."""
 
 import numpy as np
+import pandas as pd
 import pytest
+from sklearn.pipeline import make_pipeline
+from sklearn.tree import DecisionTreeClassifier
 
+from data_use_ce.data import TARGET
 from data_use_ce.evaluation import (
     admit_above_threshold,
     admit_top_fraction,
     count_mistakes,
     decision_table,
     random_selection_table,
+    repeated_mistakes,
 )
+from data_use_ce.modeling import make_preprocessor
 
 # Three excellent students, then four others. Of the excellent ones, the first and third are
 # accepted; of the others, the first is accepted.
@@ -78,3 +84,40 @@ def test_random_selection_table_gives_expected_counts():
     table = random_selection_table(real, n_admitted=5)
     # 5 picks out of 10 students: half of the 4 excellent and half of the 6 others.
     assert table.to_numpy().tolist() == [[2.0, 2.0], [3.0, 3.0]]
+
+
+def _toy_students(x):
+    """40 students, 10 excellent (the last ten rows), with the given feature values."""
+    return pd.DataFrame({"x": x, TARGET: [False] * 30 + [True] * 10})
+
+
+def _tree_model(df):
+    return make_pipeline(
+        make_preprocessor(df, ["x"]), DecisionTreeClassifier(max_depth=1, random_state=0)
+    )
+
+
+def test_repeated_mistakes_is_perfect_when_a_feature_separates_the_classes():
+    # Not excellent: x is 0 or 1. Excellent: x is 10 or 11. One question is enough.
+    df = _toy_students([i % 2 for i in range(30)] + [10 + i % 2 for i in range(10)])
+    results = repeated_mistakes(_tree_model(df), df, ["x"], n_repeats=5, test_size=0.5)
+    assert len(results) == 5
+    assert (results["good_rejected"] == 0).all()
+    assert (results["bad_accepted"] == 0).all()
+    # 5 of the 20 test students are accepted: a lottery rejects 3 out of 4 good students.
+    assert results["lottery_good_rejected_rate"].tolist() == pytest.approx([0.75] * 5)
+
+
+def test_repeated_mistakes_are_equal_when_as_many_are_accepted_as_are_excellent():
+    df = _toy_students([1] * 40)  # no information: every score is tied
+    results = repeated_mistakes(_tree_model(df), df, ["x"], n_repeats=8, test_size=0.5)
+    assert (results["good_rejected"] == results["bad_accepted"]).all()
+
+
+def test_repeated_mistakes_is_reproducible_and_leaves_the_model_unfitted():
+    df = _toy_students(list(range(40)))
+    model = _tree_model(df)
+    first = repeated_mistakes(model, df, ["x"], n_repeats=4, seed=2)
+    again = repeated_mistakes(model, df, ["x"], n_repeats=4, seed=2)
+    pd.testing.assert_frame_equal(first, again)
+    assert not hasattr(model[-1], "tree_")

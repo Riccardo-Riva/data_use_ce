@@ -104,3 +104,197 @@ Open:
 - `CLAUDE.md` still has lines from another project (cu126 index, slurm queue, Hydra rule, jets/s).
 - Next: split and preprocessing, decision tree and random forest, rejected/accepted counts with a
   random-selection baseline, then repeated splits.
+
+## 2026-11-11: housekeeping (ruff on notebooks, `>=`, CLAUDE.md)
+
+Done on the user's request.
+
+- `ruff format` rewrote the layout of some cells of notebook 01; six long comment lines were wrapped
+  by hand because ruff does not wrap comments. `ruff check .` and `ruff format --check .` now pass on
+  the whole repo, notebooks included.
+- Notebook 01's excellence cell now uses `>=` (its comment says "at or above"), so it agrees with the
+  package. The notebook was re-executed in place so the stored plots match the new rule: no errors.
+- `CLAUDE.md`: removed the lines that came from another project. The Hydra factory rule became "no
+  factories, instantiate models directly", the `variables` config line points to
+  `configs/feature_groups.yaml`, jets/s became seconds, the cu126 index became cu118, and the slurm
+  lines now say that GPU jobs, if needed, go to `gpu-K80`. Added the download and jupyter commands.
+- The torch comment in `pyproject.toml` no longer names a specific GPU: `CLAUDE.md` forbids hardware
+  specifics in comments.
+
+## 2026-11-11: split, decisions, mistake counts, first models
+
+- `modeling.py`: `make_preprocessor` (numeric columns pass through, text columns one-hot with
+  `drop="if_binary"` and `handle_unknown="ignore"`, DataFrame output with readable names). It is not
+  fitted: it goes in a pipeline with the model, so it learns from the training students only (tested:
+  a category that only appears in the test set gets no column). `split_students` is stratified.
+- `evaluation.py`: `admit_top_fraction`, `admit_above_threshold`, `decision_table` (the 2x2 counts),
+  `count_mistakes` (good students rejected, bad students accepted, with rates) and
+  `random_selection_table` (expected counts when the same number of students is picked at random).
+  Tested on a hand-computed 7-student example.
+- Decision rule used in the notebooks: accept the top X% by score, with X = the excellent share of the
+  training set (the rule of the first brief; the 0.5 threshold is available as a function). Ties are
+  broken at random with a fixed seed: the depth-3 tree gives only 6 distinct scores for 108 test
+  students. Consequence: when the number of excellent students in the test set equals the number
+  accepted, good students rejected and bad students accepted are equal by construction.
+- Notebook 02 now trains a depth-3 decision tree and a random forest (200 trees, `min_samples_leaf=3`)
+  on the group's features and prints the tables and the lottery baseline.
+- Measured (maths, t = 14, `school` features, 30% test = 108 students of whom 30 excellent):
+
+  | | good rejected | bad accepted |
+  |---|---|---|
+  | tree depth 3, seed 0 | 16 of 30 (53%) | 16 of 78 (21%) |
+  | forest, seed 0 | 12 of 30 (40%) | 12 of 78 (15%) |
+  | random lottery (expected) | 21.7 of 30 (72%) | 21.7 of 78 (28%) |
+
+  Over 20 different seeds the good students rejected are 18.6 +- 2.0 for the tree (range 14 to 22)
+  and 15.0 +- 1.7 for the forest (range 12 to 17). So one split moves the counts by about 2 students,
+  or 7 points of the rate; both models are clearly better than the lottery on these features.
+- 39 tests pass; ruff is clean on the whole repo.
+
+Open:
+
+- Explainability: tree plot, random-forest importances (impurity and permutation).
+- Stability: repeated splits with mean and spread instead of one seed.
+- The same notebook for the other four groups, then group-wise fairness numbers and the NN.
+
+## 2026-11-11: explainability and stability (school group)
+
+- `plots.py`: `plot_decision_tree` draws the fitted tree of a pipeline with feature names from the
+  encoder; boxes are orange above the training excellent share and blue below it, as in the other
+  plots (the scikit-learn default colours are the other way round). Two scikit-learn details: the
+  boxes only get a patch with `filled=True`, and `plot_tree` also returns the "True"/"False" labels of
+  the first branches, which must be skipped. `plot_importances` draws the top-k importances, with
+  optional error bars matched to the features by name.
+- `evaluation.py`: `repeated_mistakes(model, df, features, n_repeats, test_size, seed)` repeats
+  split, training, acceptance and counting. It clones the unfitted model for every repeat, so it works
+  for any estimator with `fit` and `predict_proba`, the future network included.
+- Notebook 02 got two sections. "What did the models learn?": the depth-3 tree, and two views of the
+  forest (importance inside the forest, and the drop in ROC AUC when one feature is shuffled among the
+  test students, 20 shuffles; this one is measured on the original columns, not the one-hot ones).
+  "How stable are the numbers?": 50 splits, a box plot and the lottery line. Run headless: 0 errors,
+  no outputs stored in the repo copy.
+- Measured (maths, t = 14, `school` features, 30% test, 50 splits), share of good students rejected:
+  tree 63% (std 6 points, range 47% to 77%); forest 50% (std 6 points, range 37% to 67%); random lottery
+  about 72%. One split can land 10 to 15 points away from the mean, and the worst splits of the tree
+  are as bad as the lottery, so a difference of a few students on one split means little.
+- What the models use (seed 0): the tree first asks "failures <= 0.5"; the 47 students with past
+  failures contain only 2 excellent ones. The best leaf is no failures, no school support and study time
+  of 3 or 4: 22 excellent out of 40. Shuffling a feature costs the forest most for `absences` (0.074
+  AUC), `failures` (0.063) and `schoolsup` (0.061). The forest's own importance puts `absences` far
+  ahead (0.28), which is the known bias of that measure toward features with many values.
+- 45 tests pass; ruff is clean on the whole repo.
+
+Open:
+
+- The same notebook for the other four groups (`prior_grades`, `family_socioeconomic`,
+  `demographic`, `lifestyle_health`).
+- Group-wise fairness numbers (urban/rural, sex, mother's education) and out-of-fold predictions so
+  that every student is evaluated once.
+- The Lightning network, and a comparison across feature groups.
+
+## 2026-11-11: four experiments instead of one notebook per group
+
+The user noticed that the feature groups do not overlap, so a model per single group is not what is
+wanted. The four cases to develop, with G1 and G2 never used:
+
+1. information the school has about the students (group `school`);
+2. 1 plus sensitive information about the family (`family_socioeconomic`);
+3. 1 plus information about the habits of the student (`lifestyle_health`);
+4. all the features available.
+
+Interpretation, to be confirmed: case 3 is 1 plus habits, not 2 plus habits, as written. The
+`demographic` group (school attended, sex, age) is only in case 4.
+
+- `configs/experiments.yaml` and `load_experiments(groups)` in `features.py`: an experiment is a list
+  of group names; the result is the list of columns. Tested on the shipped file (the earlier grades
+  are never used, columns are not repeated) and on invalid files.
+- Notebooks: `02_group_school` was renamed `02_school_only`; new `03_school_family`,
+  `04_school_habits` and `05_all_features`. Each has an intro, the table of the added features, the
+  plots of the added groups (`SHOW_GROUPS`), a closer look, and then the shared sections: training,
+  what the models learned, stability. Generated from one template so that they stay consistent. All
+  four run headless without errors; no outputs are stored.
+- Measured (maths, t = 14, 30% test, 50 splits with the same seeds for all experiments), share of good
+  students rejected, mean and std over splits:
+
+  | Experiment | Features | Tree depth 3 | Forest |
+  |---|---|---|---|
+  | 1 school only | 9 | 63% (6) | 50% (6) |
+  | 2 school + family | 20 | 60% (7) | 47% (5) |
+  | 3 school + habits | 16 | 64% (7) | 47% (6) |
+  | 4 all features | 30 | 61% (7) | 46% (6) |
+
+  A random lottery rejects about 72%.
+- Reading: adding family or habit data moves the forest by 3 to 4 points, below the spread over splits
+  (5 to 6 points). The school features (`failures`, `absences`, `schoolsup`, `studytime`) are the main
+  ones in all four cases, so the other data is partly redundant for the overall counts. No paired test
+  was done, only the same splits.
+- Yet the family features differ a lot between excellent and non-excellent students (excellent
+  share): mother's education 8% (primary, n = 50) to 42% (higher, n = 125); rural 17% (n = 78) vs urban
+  31% (n = 279); no internet 17% (n = 58) vs internet 30% (n = 299); father a teacher 58% (n = 26).
+  The forest uses `Medu` (drop in AUC 0.027 when shuffled in case 2, third in case 4) and `address`
+  a little (0.008). In case 2 the tree puts `Fjob_teacher` and `Mjob_at_home` in its failures branch.
+- Consequence: the overall counts hardly change between cases, so whether the model treats groups
+  differently has to be measured group by group (who is rejected), which is the next step.
+- 49 tests pass; ruff is clean on the whole repo.
+
+Open:
+
+- Confirm where `demographic` goes (cases 1 to 3 or only 4) and that case 3 is not built on case 2.
+- Group-wise numbers (urban/rural, sex, mother's education) per experiment, with out-of-fold
+  predictions so that every student is evaluated once.
+- A notebook comparing the four experiments; then the Lightning network.
+
+## 2026-11-23: groups redefined, five experiments, old notebooks archived
+
+Done on the user's request:
+
+- `school` is now `failures`, `higher`, `reason`, `traveltime` (removed `absences`, `studytime`,
+  `schoolsup`, `paid`, `activities`). `family_socioeconomic` is unchanged. `lifestyle_health` lost
+  `famrel` (the request read "remove: remove 'famrel'", taken to mean the habits group, since `famrel`
+  moves to the new group).
+- New group `bonus`: `studytime`, `schoolsup`, `paid`, `activities`, `famrel`.
+- `absences` is in no group, so no experiment uses it (removed from `school`, not added to `bonus`).
+  The `demographic` group stays in the file but no experiment uses it. Both to be confirmed.
+- `configs/experiments.yaml`: `school_only`, `school_family`, `school_habits`, `all` (= school +
+  family + habits) and `all_bonus`.
+- Notebooks 02 to 05 moved unchanged to `notebooks/old/` (02, 03 and 05 keep the outputs of the
+  user's runs). They describe the old groups: re-running them now uses the new groups, and
+  `old/05_all_features` fails because the experiment `all_features` no longer exists.
+- New notebooks: `02_school`, `03_school_family`, `04_school_habits`, `05_all` (no feature plots:
+  every feature is plotted in 02 to 04) and `06_all_bonus`, generated from one template. The shared
+  cells (training, what the models learned, stability) come from `old/02`, which holds the user's
+  edits: `TEST_SIZE = 0.15` and a depth-4 tree (`old/04` and `old/05` still had 0.3 and depth 3).
+  The tree was still labelled "depth 3", so a `TREE_DEPTH` parameter now sets both the depth and the
+  label.
+- After generation the user started working in `02_school` (threshold 13); that file was not touched
+  again. The numbers below come from a scratch copy at threshold 14.
+- Config tests rewritten around properties, not exact lists, so the YAML stays editable: every
+  predictor except `absences` is in exactly one group; the experiments are the requested combinations;
+  G1, G2, `absences` and the demographic columns are never used. 49 tests pass; ruff is clean.
+- Measured (maths, t = 14, test 15% = 54 students of whom 15 excellent, 50 splits with the same seeds
+  in every notebook), share of good students rejected, mean and std over splits:
+
+  | Experiment | Features | Tree depth 4 | Forest |
+  |---|---|---|---|
+  | school_only | 4 | 61% (10) | 60% (10) |
+  | school_family | 15 | 64% (9) | 57% (9) |
+  | school_habits | 10 | 66% (8) | 53% (8) |
+  | all | 21 | 60% (9) | 51% (9) |
+  | all_bonus | 26 | 59% (10) | 46% (8) |
+
+  A random lottery rejects 72% (15 accepted out of 54).
+- Reading: with only the four school features the forest is not far from the lottery (60% vs 72%).
+  Each block of data lowers it: family 57%, habits 53%, both 51%, plus bonus 46%. With a 15% test set
+  the spread over splits is 8 to 10 points, against 5 to 6 with 30%. The depth-4 tree is never better
+  than the forest and hardly changes between experiments.
+- What the tree uses with all features (seed 0): first `failures`; for students without failures the
+  second question is the mother's education (`Medu <= 2.5`), then `Medu` again, `Fedu`, `Dalc` and
+  `Mjob_health`; for students with failures, `Fjob_teacher` and `Mjob_health`. Once the family data is
+  available, the tree relies on the parents' education and jobs right after failures.
+- The depth-4 tree (16 leaves) is legible in the notebook but too small for a slide.
+
+Open:
+
+- Confirm that `absences` and the demographic group stay out of every experiment.
+- Keep test size 0.15 and depth 4 (the user's edits), or go back to 0.3 and depth 3?
+- Group-wise numbers per experiment (who is rejected), a comparison notebook, then the network.

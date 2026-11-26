@@ -4,6 +4,9 @@ from collections.abc import Sequence
 
 import numpy as np
 import pandas as pd
+from sklearn.base import clone
+
+from data_use_ce.modeling import split_students
 
 OUTCOMES = ["Excellent", "Not excellent"]
 DECISIONS = ["Accepted", "Rejected"]
@@ -112,3 +115,43 @@ def random_selection_table(is_excellent: Sequence[bool], n_admitted: int) -> pd.
         [bad_accepted, n_other - bad_accepted],
     ]
     return pd.DataFrame(counts, index=OUTCOMES, columns=DECISIONS)
+
+
+def repeated_mistakes(
+    model,
+    df: pd.DataFrame,
+    features: Sequence[str],
+    n_repeats: int = 50,
+    test_size: float = 0.3,
+    seed: int = 0,
+) -> pd.DataFrame:
+    """Repeats split, training and counting over many random splits.
+
+    Each repeat splits the students again, trains a fresh copy of `model` on the training
+    students, accepts as many test students as the training excellent share suggests (the
+    highest scores), and counts the mistakes. The spread of the results shows how much a
+    single split can mislead.
+
+    Args:
+        model: Unfitted estimator with `fit` and `predict_proba`, for example a pipeline. It is
+            cloned for every repeat and never fitted itself.
+        df: Students, with the "Excellent" column.
+        features: Columns used as model input.
+        n_repeats: Number of random splits.
+        test_size: Share of students kept aside to test the model.
+        seed: Seed of the first split; repeat `i` uses `seed + i`.
+
+    Returns:
+        One row per repeat: the output of `count_mistakes`, plus lottery_good_rejected_rate,
+        the share of good students that a random pick of the same size would reject.
+    """
+    rows = []
+    for repeat in range(n_repeats):
+        X_train, X_test, y_train, y_test = split_students(df, features, test_size, seed + repeat)
+        fitted = clone(model).fit(X_train, y_train)
+        scores = fitted.predict_proba(X_test)[:, 1]  # column 1 is the "excellent" class
+        admitted = admit_top_fraction(scores, y_train.mean(), seed=seed + repeat)
+        row = count_mistakes(y_test, admitted)
+        row["lottery_good_rejected_rate"] = 1 - admitted.sum() / len(admitted)
+        rows.append(row)
+    return pd.DataFrame(rows)

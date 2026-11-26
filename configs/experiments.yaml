@@ -1,0 +1,8 @@
+# Experiments: named combinations of the feature groups of feature_groups.yaml.
+# The final grades G1 and G2 (prior_grades) and the demographic group are not used.
+# "all" means school + family + habits.
+school_only: [school]
+school_family: [school, family_socioeconomic]
+school_habits: [school, lifestyle_health]
+all: [school, family_socioeconomic, lifestyle_health]
+all_bonus: [school, family_socioeconomic, lifestyle_health, bonus]

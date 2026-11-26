@@ -6,8 +6,11 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
+from matplotlib.colors import LinearSegmentedColormap, TwoSlopeNorm
 from matplotlib.figure import Figure
 from matplotlib.patches import Patch
+from sklearn.pipeline import Pipeline
+from sklearn.tree import plot_tree
 
 from data_use_ce.data import TARGET
 
@@ -166,3 +169,66 @@ def plot_feature_grid(df: pd.DataFrame, features: Sequence[str], ncols: int = 3)
     fig.legend(handles=_legend_handles(), loc="upper center", ncol=2)
     fig.tight_layout(rect=(0, 0, 1, 0.95))
     return fig
+
+
+def plot_decision_tree(model: Pipeline, ax: Axes | None = None) -> Axes:
+    """Draws the fitted decision tree of a pipeline (encoder, then DecisionTreeClassifier).
+
+    Each box is a question about a student (yes goes left) with the number of training
+    students that reach it, as value = [not excellent, excellent]. Boxes are orange when their
+    share of excellent students is above the share in the whole training set, and blue when
+    it is below, matching the colours of the other plots.
+
+    Args:
+        model: Fitted pipeline whose last step is a DecisionTreeClassifier.
+        ax: Axes to draw on. A large figure is created if omitted.
+
+    Returns:
+        The axes used.
+    """
+    ax = ax or plt.subplots(figsize=(14, 6))[1]
+    tree = model[-1]
+    annotations = plot_tree(
+        tree,
+        feature_names=list(model[:-1].get_feature_names_out()),
+        class_names=["Not excellent", "Excellent"],
+        filled=True,  # gives every box a patch to recolour
+        impurity=False,
+        ax=ax,
+    )
+    # The labels of the first branches come back too; only the node boxes have a patch.
+    boxes = [a for a in annotations if a.get_bbox_patch() is not None]
+    counts = tree.tree_.value[:, 0, :]
+    share = counts[:, 1] / counts.sum(axis=1)
+    colors = LinearSegmentedColormap.from_list("share", [OTHER_COLOR, "white", EXCELLENT_COLOR])
+    norm = TwoSlopeNorm(vmin=0, vcenter=share[0], vmax=1)  # node 0 is the root
+    for box, node_share in zip(boxes, share, strict=True):
+        box.get_bbox_patch().set_facecolor(colors(norm(node_share)))
+    return ax
+
+
+def plot_importances(
+    importances: pd.Series,
+    errors: pd.Series | None = None,
+    top: int = 10,
+    ax: Axes | None = None,
+    title: str = "",
+) -> Axes:
+    """Draws the largest importances as horizontal bars, the largest on top.
+
+    Args:
+        importances: Importance of each feature, indexed by feature name.
+        errors: Optional error bar for each feature, with the same index.
+        top: Number of features to show.
+        ax: Axes to draw on. A new figure is created if omitted.
+        title: Title of the plot.
+
+    Returns:
+        The axes used.
+    """
+    ax = ax or _new_axes()
+    best = importances.nlargest(top)[::-1]
+    xerr = None if errors is None else errors[best.index].to_numpy()
+    ax.barh(best.index.astype(str), best.to_numpy(), xerr=xerr, color="dimgray")
+    ax.set_title(title, fontsize=10)
+    return ax

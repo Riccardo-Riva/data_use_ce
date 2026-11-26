@@ -2,7 +2,7 @@
 
 import pytest
 
-from data_use_ce.features import load_feature_groups
+from data_use_ce.features import load_experiments, load_feature_groups
 
 # The 33 columns of the UCI files, in file order.
 STUDENT_COLUMNS = (
@@ -12,7 +12,7 @@ STUDENT_COLUMNS = (
 ).split()
 
 
-def test_shipped_groups_use_every_predictor_exactly_once():
+def test_shipped_groups_use_every_predictor_but_absences_exactly_once():
     groups = load_feature_groups(STUDENT_COLUMNS)
     assert list(groups) == [
         "prior_grades",
@@ -20,9 +20,10 @@ def test_shipped_groups_use_every_predictor_exactly_once():
         "family_socioeconomic",
         "demographic",
         "lifestyle_health",
+        "bonus",
     ]
     listed = [column for features in groups.values() for column in features]
-    assert sorted(listed) == sorted(c for c in STUDENT_COLUMNS if c != "G3")
+    assert sorted(listed) == sorted(c for c in STUDENT_COLUMNS if c not in ("G3", "absences"))
 
 
 @pytest.mark.parametrize(
@@ -40,3 +41,42 @@ def test_invalid_group_files_are_rejected(tmp_path, yaml_text, message):
     path.write_text(yaml_text, encoding="utf-8")
     with pytest.raises(ValueError, match=message):
         load_feature_groups(STUDENT_COLUMNS + ["Excellent"], path=path)
+
+
+def test_shipped_experiments_combine_groups_and_never_use_the_earlier_grades():
+    groups = load_feature_groups(STUDENT_COLUMNS)
+    experiments = load_experiments(groups)
+    assert list(experiments) == [
+        "school_only",
+        "school_family",
+        "school_habits",
+        "all",
+        "all_bonus",
+    ]
+    school = groups["school"]
+    family = groups["family_socioeconomic"]
+    habits = groups["lifestyle_health"]
+    assert experiments["school_only"] == school
+    assert experiments["school_family"] == school + family
+    assert experiments["school_habits"] == school + habits
+    assert experiments["all"] == school + family + habits
+    assert experiments["all_bonus"] == experiments["all"] + groups["bonus"]
+    never_used = {"G1", "G2", "absences", *groups["demographic"]}
+    for columns in experiments.values():
+        assert not never_used & set(columns)
+        assert len(set(columns)) == len(columns)
+
+
+@pytest.mark.parametrize(
+    ("yaml_text", "message"),
+    [
+        ("e: [a, nope]", "Unknown group 'nope' in experiment 'e'"),
+        ("e: [a, a]", "Experiment 'e' lists a group twice"),
+        ("e: []", "Experiment 'e' is empty"),
+    ],
+)
+def test_invalid_experiment_files_are_rejected(tmp_path, yaml_text, message):
+    path = tmp_path / "experiments.yaml"
+    path.write_text(yaml_text, encoding="utf-8")
+    with pytest.raises(ValueError, match=message):
+        load_experiments({"a": ["G1"], "b": ["G2"]}, path=path)

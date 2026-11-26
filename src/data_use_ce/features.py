@@ -8,6 +8,7 @@ import yaml
 from data_use_ce.data import FINAL_GRADE, REPO_ROOT, TARGET
 
 DEFAULT_GROUPS_FILE = REPO_ROOT / "configs" / "feature_groups.yaml"
+DEFAULT_EXPERIMENTS_FILE = REPO_ROOT / "configs" / "experiments.yaml"
 
 
 def load_feature_groups(columns: Iterable[str], path: Path | None = None) -> dict[str, list[str]]:
@@ -42,3 +43,36 @@ def load_feature_groups(columns: Iterable[str], path: Path | None = None) -> dic
                 raise ValueError(f"Column '{column}' is in both '{owner[column]}' and '{name}'")
             owner[column] = name
     return groups
+
+
+def load_experiments(
+    groups: dict[str, list[str]], path: Path | None = None
+) -> dict[str, list[str]]:
+    """Reads the named experiments, each one a combination of feature groups.
+
+    Args:
+        groups: Feature groups, as returned by `load_feature_groups`.
+        path: YAML file mapping each experiment name to a list of group names. Defaults to
+            configs/experiments.yaml in the repository.
+
+    Returns:
+        Experiment name to the columns of its groups, in the order the groups are listed.
+
+    Raises:
+        ValueError: If an experiment is empty, or names an unknown group or the same group
+            twice.
+    """
+    with open(path or DEFAULT_EXPERIMENTS_FILE, encoding="utf-8") as f:
+        experiments = yaml.safe_load(f)
+
+    columns: dict[str, list[str]] = {}
+    for name, group_names in experiments.items():
+        if not group_names:
+            raise ValueError(f"Experiment '{name}' is empty")
+        if len(set(group_names)) != len(group_names):
+            raise ValueError(f"Experiment '{name}' lists a group twice")
+        for group in group_names:
+            if group not in groups:
+                raise ValueError(f"Unknown group '{group}' in experiment '{name}'")
+        columns[name] = [column for group in group_names for column in groups[group]]
+    return columns
