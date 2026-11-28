@@ -401,3 +401,7 @@ Open:
   mention of the cluster workflow.
 - The deck was checked with an approximate preview only (no LibreOffice here); native charts were
   not rendered, so a look in PowerPoint is still needed.
+
+## 2026-11-28: 
+
+Now I want to prepare the slides in my own way, so I write the `slides/lecture_structure.md` file with a detailed structure.
