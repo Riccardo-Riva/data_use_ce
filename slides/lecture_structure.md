@@ -8,4 +8,19 @@ Lo scopo effettivo è dare un'idea di come i più moderni algoritmi di Machine L
 ### 1. Introdzuione al Machine Learning
 - Che cos'è il Machine Learning? (Sarebbe bello cercare una bella definizione ufficiale di Machine Learning e Intelligenza Artificiale, o almeno le definizioni di persone importanti nell'ambito. In particolare definizioni rilevanti rispetto all'uso dei dati)
 - Esempi noti anche agli studenti di strumenti e tecnologie di ML e AI:
-  -  
+  1. Strumenti per il riconoscimento di immagini.
+  2. Google Maps
+  3. ChatGPT/LLMs
+  4. Altri?
+- Qual è la struttura essenziale di un modello di ML? Si tratta di una funzione che a un inut associa un output, ossia una predizione. La correttezza di tale predizione viene migliorata tendenzialmente con algoritmi automatici che modificano i parametri del modello a partire da esempi noti (e corretti) di input e output. Questo è il training. Probabilmente nella realtà i concetti di AI e ML sono più ampi di così. Quì ci concentriamo sul fatto che si usano dei dati per cambiare dei parametri di modello.
+- Come funziona il training? Accenno al fatto che c'è una funzione di loss (costo o perdita) che deve essere minimizzata. Il processo di training usa degli algoritmi per modificare i parametri del modello in modo da minimizzare tale loss. Un esempio visivo in cui si vogliono separare dei punti del piano e per farlo si modificanopochi parametri dell'equazione di una retta.
+- SPiegazione di tre tipi di modelli:
+  1. Decision Tree
+  2. Random Forest
+  3. Neural Network
+Ho scelto questi quà perchè, in maniera incrementale, hanno una complessità maggiore e tendenzialmente minore interpretabilità.
+Piccoli esempi per ciascuno di essi (Questi esempi sono magari da cercare online, con delle belle immagini e begli schemi. Tutto open source).
+- Mostrare il problema dell'overfitting. Per cui si dividide il dataset in due parti, training e validation (lasciamo stare il test per questa lezione). 
+
+### 2. Applicazione del Machine Learning a un caso specifico: Studenti dei licei portoghesi.
+- Descrizione del dataset, come è stato cotruito (info da cercare online), il contesto (anno, motivazioni per creare questo dataset, studi che ci soono stati fatti sopra). Quali feature sono disponibili di ciascuno studente? Possono essere divise nelle varie categorie, per iniziare a distinguere dati generici da dati sensibili.
