@@ -298,3 +298,106 @@ Open:
 - Confirm that `absences` and the demographic group stay out of every experiment.
 - Keep test size 0.15 and depth 4 (the user's edits), or go back to 0.3 and depth 3?
 - Group-wise numbers per experiment (who is rejected), a comparison notebook, then the network.
+
+## 2026-11-26: slide deck, boosting, a neural network and the rates per group
+
+Done on the user's request: a deck for the lesson (first-year liceo scientifico students, 14 years
+old, 1 h 30, Italian), built on `slides/00_darft_template.pptx`. Everything new is in `slides/`;
+the package is unchanged, `tests/test_evaluation.py` got one test. Threshold 14 everywhere (user).
+
+- `slides/scripts/check_numbers.py` repeats the notebook procedure by calling the package. It
+  confirms every data number of this diary, the ten values of the 2026-11-23 table and the stored
+  outputs of notebooks 03 and 05. Stored outputs to know about: notebook 03 (as committed in
+  `f7f2e51`) mixes two configurations (single split at test 0.1 and depth 3, stability at 0.15
+  and depth 4); notebook 05 stores Portuguese, t = 13, depth 5, never written here; the
+  excellence plots of notebook 01 include the G3 = 0 students.
+- Boosting and network need no package code: `GradientBoostingClassifier()` (defaults: 100 trees
+  of depth 3) and `StandardScaler` + `MLPClassifier(hidden_layer_sizes=(32, 16), alpha=0.1)` go in
+  the same pipeline. The new test checks that both work with `repeated_mistakes` on toy data. 51
+  tests pass; ruff is clean on the whole repo.
+- Network training: with early stopping on a validation share it stopped after 12-14 passes and
+  was no better than chance (5-fold ROC AUC on the training students of split 0: 0.48 for
+  `school_only`, 0.61 for `all`). Without early stopping (200 passes) it reaches 0.70 and 0.68-0.69,
+  like the forest (0.70, 0.70) and boosting (0.71, 0.69); alpha from 1e-3 to 1 changes nothing.
+  Chosen on training students only.
+- `slides/scripts/run_models.py`: 4 models, 5 experiments, 50 splits with the seeds of the
+  notebooks; every test decision is saved, so rates per group can be computed. Tree and forest
+  counts equal those of `check_numbers.py` split by split. Measured (maths, t = 14, test 15%),
+  share of good students rejected, mean over 50 splits (lottery 72%):
+
+  | Experiment | Tree depth 4 | Forest | Boosting | Network |
+  |---|---|---|---|---|
+  | school_only | 61% | 60% | 62% | 61% |
+  | school_family | 64% | 57% | 60% | 59% |
+  | school_habits | 66% | 53% | 57% | 58% |
+  | all | 60% | 51% | 58% | 54% |
+  | all_bonus | 59% | 46% | 47% | 52% |
+
+- Rates per group, forest, decisions pooled over the 50 splits (each student is in the test set
+  7-8 times), good students rejected, `school_only` -> `all`: mother without a degree 63% -> 84%,
+  with a degree 57% -> 22% (selected 13% and 56% with `all`, ratio 0.22); rural 37% -> 68%, urban
+  63% -> 48% (only 13 excellent rural students); girls 58% -> 53%, boys 62% -> 49%. Tree, boosting
+  and network go the same way for mother's education and address.
+- Shuffle importance measured as the increase of good students rejected (experiment `all`, 50
+  splits x 5 shuffles): mother's education is first for all four models (forest 4.1 points,
+  boosting 5.9, network 6.0, tree 8.1; spread across splits 5-8 points).
+- Portuguese, t = 14 (backup slide): forest from 57% (`school_only`) to 43% (`all_bonus`),
+  lottery 70%.
+- Time on CPU: 6.9 min for maths (1000 models plus the importances), 4.4 min for Portuguese.
+- Deck: `slides/presentation.pptx`, 80 slides (66 main, 14 backup), built by
+  `slides/scripts/build_deck.py` from the template and the files in `slides/numbers/`; figures
+  from `make_figures.py`. Speaker notes give the source of every number. ROC AUC is only on a
+  backup slide for teachers.
+
+Open:
+
+- Lesson date on the title slide; the CC BY 4.0 licence is still to be verified.
+- No renderer here: the deck needs a visual check in PowerPoint or LibreOffice.
+- Boosting, network and the rates per group in the notebooks; the Lightning network
+  (`slides/NN_proposal.md`, option 2).
+- The rates per group have no error bars (pooled splits count the same students several times).
+
+## 2026-11-27: audit of the slide deck and fixes
+
+Ten read-only auditors checked `slides/presentation.pptx` (numbers recomputed from the files,
+Italian language, conceptual accuracy, claims and fairness wording, layout against the template,
+independent recomputation of the headline results), and two verifiers re-checked every finding.
+Of 110 findings, 60 were confirmed, 13 disputed and 37 rejected. The independent recomputation
+matched `run_models.py` (no number was wrong); the confirmed problems were wording, sources in the
+notes, figures and layout. Fixed, in `slides/scripts/`:
+
+- Numbers and sources: "half of the students between 9 and 14" was wrong (220 of 357 have 9 to 14
+  inclusive, 62%); notes that cited notebooks 02-06 for depth 4 and the 85/15 split now cite the
+  scripts; file lines of the example students; the lottery notes; slides 54 and 63 mixed the
+  experiments `all` (51%) and `all_bonus` (46%) under "all the information", now named.
+- Figures: the dot plots hid up to 3 of the 50 splits (fixed y axis), now every split is drawn; the
+  overfitting sketch did not show the failure it described (seed chosen so that it does, errors
+  printed, labelled as invented); the full tree is in Italian with yes/no on every branch; the tree
+  colour is readable on white.
+- Rules slide: paths now run to a leaf (they stopped at inner nodes).
+- Fairness: the impossibility statement of the notes was too strong (corrected: equal rate of good
+  students rejected, equal rate of non-excellent accepted and equal acceptance rate together are
+  impossible with different base rates); four-fifths rule explained and sourced; the sex ratio is
+  now computed as lowest over highest (0.89), like the other two; "scelti" became "accettati";
+  the "spia" card no longer claims what no experiment tested; the NN and "303 students" claims
+  are hedged; the table column "true excellent" now uses the pooled test share, like the others.
+- Wording: "bravi" defined once; "estrazioni" everywhere (not "ripetizioni"); the forest's answers
+  are not called "voti"; "dati sensibili"; "Slide di riserva"; no more words like "colonna" without
+  explanation; quote of Article 3 checked on slide 3.
+- Layout: orange number circles got readable text, small chart text raised to 12 pt, one caption
+  from 11 to 12 pt, boxes enlarged where the longer texts needed it.
+- New in the notes: planned minutes per part (86 of 90) and slides that can be skipped; why G1 and
+  G2 are not used (correlation with G3: 0.97 and 0.89 in maths, measured in `data_facts.py`); how to
+  frame the group exercise; GDPR art. 22, the Garante and the AI Act for question 5 (to be checked
+  by the teacher).
+- `run_models.py` was run again to add `corr_g2_g3`, `corr_g1_g3`, `age_min`, `age_max` to
+  `summary.json`: every result is identical (tree and forest still equal `check_numbers.py` split
+  by split).
+
+Open:
+
+- Disputed findings left as they were: the two `[TODO]` placeholders (date, licence) stay visible on
+  purpose; moving the cluster slide to the backup was not done because the brief asks for a brief
+  mention of the cluster workflow.
+- The deck was checked with an approximate preview only (no LibreOffice here); native charts were
+  not rendered, so a look in PowerPoint is still needed.

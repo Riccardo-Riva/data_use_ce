@@ -3,7 +3,10 @@
 import numpy as np
 import pandas as pd
 import pytest
+from sklearn.ensemble import GradientBoostingClassifier
+from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeClassifier
 
 from data_use_ce.data import TARGET
@@ -112,6 +115,35 @@ def test_repeated_mistakes_are_equal_when_as_many_are_accepted_as_are_excellent(
     df = _toy_students([1] * 40)  # no information: every score is tied
     results = repeated_mistakes(_tree_model(df), df, ["x"], n_repeats=8, test_size=0.5)
     assert (results["good_rejected"] == results["bad_accepted"]).all()
+
+
+def _network_model(df):
+    # A network needs scaled inputs; the scaler sits in the pipeline, so it learns from the
+    # training students only.
+    return make_pipeline(
+        make_preprocessor(df, ["x"]),
+        StandardScaler(),
+        MLPClassifier(hidden_layer_sizes=(8,), max_iter=2000, random_state=0),
+    )
+
+
+def _boosting_model(df):
+    return make_pipeline(
+        make_preprocessor(df, ["x"]),
+        GradientBoostingClassifier(n_estimators=10, max_depth=1, random_state=0),
+    )
+
+
+@pytest.mark.parametrize("make_model", [_network_model, _boosting_model])
+def test_repeated_mistakes_works_with_other_estimators(make_model):
+    # Same separable students as above: any reasonable model makes no mistake.
+    df = _toy_students([i % 2 for i in range(30)] + [10 + i % 2 for i in range(10)])
+    model = make_model(df)
+    first = repeated_mistakes(model, df, ["x"], n_repeats=3, test_size=0.5)
+    again = repeated_mistakes(model, df, ["x"], n_repeats=3, test_size=0.5)
+    assert (first["good_rejected"] == 0).all()
+    pd.testing.assert_frame_equal(first, again)
+    assert not hasattr(model[-1], "n_features_in_")  # the model passed in stays unfitted
 
 
 def test_repeated_mistakes_is_reproducible_and_leaves_the_model_unfitted():
