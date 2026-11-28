@@ -3,7 +3,7 @@
 # experiment uses it.
 prior_grades: [G1, G2]
 school: [failures, higher, reason, traveltime]
-family_socioeconomic: [Medu, Fedu, Mjob, Fjob, famsize, Pstatus, address, internet, famsup, guardian, nursery]
+family_socioeconomic: [Medu, Fedu, Mjob, Fjob, famsize, Pstatus, address, internet, famsup, paid, guardian, nursery]
 demographic: [sex, age, school]
-lifestyle_health: [Dalc, Walc, health, romantic, goout, freetime]
-bonus: [studytime, schoolsup, paid, activities, famrel]
+lifestyle_health: [Dalc, Walc, health, romantic, goout, activities, freetime]
+bonus: [studytime, schoolsup, famrel]
