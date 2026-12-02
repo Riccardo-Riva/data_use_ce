@@ -15,6 +15,7 @@ from data_use_ce.evaluation import (
     admit_top_fraction,
     count_mistakes,
     decision_table,
+    fixed_places_decisions,
     random_selection_table,
     repeated_mistakes,
 )
@@ -153,3 +154,19 @@ def test_repeated_mistakes_is_reproducible_and_leaves_the_model_unfitted():
     again = repeated_mistakes(model, df, ["x"], n_repeats=4, seed=2)
     pd.testing.assert_frame_equal(first, again)
     assert not hasattr(model[-1], "tree_")
+
+
+def test_fixed_places_accepts_the_training_share_of_each_fold():
+    # One repeat, two folds of 4 students. Fold 0 is judged with the excellent share of fold 1
+    # (1 of 4 = 25%, so 1 place), and fold 1 with that of fold 0 (2 of 4 = 50%, so 2 places).
+    oof = pd.DataFrame(
+        {
+            "repeat": [0] * 8,
+            "fold": [0, 0, 0, 0, 1, 1, 1, 1],
+            "student": [0, 1, 2, 3, 4, 5, 6, 7],
+            "proba": [0.9, 0.2, 0.6, 0.1, 0.3, 0.8, 0.7, 0.1],
+        }
+    )
+    y = pd.Series([True, True, False, False, True, False, False, False])
+    accepted = fixed_places_decisions(oof, y)
+    assert accepted.tolist() == [True, False, False, False, False, True, True, False]

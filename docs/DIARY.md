@@ -405,3 +405,498 @@ Open:
 ## 2026-11-28: 
 
 Now I want to prepare the slides in my own way, so I write the `slides/lecture_structure.md` file with a detailed structure.
+## 2026-11-28: new analysis for the restructured lesson (no deck yet)
+
+Done on the user's request, following `slides/lecture_structure.md`. The deck is not rebuilt yet:
+it waits for the user's answers to the questions below.
+
+- Config: `configs/experiments.yaml` adds the three lesson experiments, `basic` (school +
+  demographic), `basic_family` (+ family_socioeconomic) and `basic_family_lifestyle`
+  (+ lifestyle_health). The old five experiments stay because notebooks 02-06 use them.
+  `tests/test_features.py` updated (the demographic group is now used).
+- Old deck material (`scripts/`, `figures/`, `numbers/`, `outline.md`, `NN_proposal.md`,
+  `presentation.pptx`) moved to `slides/old/`, to be deleted once the new deck exists.
+- Package: `validation.py` (nested repeated cross-validation, metrics, baselines, a
+  `BalancedMLPClassifier` that weights the classes like `class_weight="balanced"`) and
+  `fairness.py` (rates per group, summary ratios, counterfactual "flip" tests). Toy-data tests in
+  `tests/test_validation.py` and `tests/test_fairness.py`: 69 tests pass, ruff is clean.
+- Design, chosen because the lesson keeps only training and validation:
+  - outer 5-fold x 10 repeats (`random_state=0`), the same splits for every experiment, model and
+    dropped feature, so comparisons are paired; each student is validated once per repeat;
+  - hyperparameters tuned inside each training fold (3-fold grid search on balanced accuracy),
+    so the validation numbers are not optimistic;
+  - balanced training and "eccellente" when the probability is >= 0.5. Without balancing the
+    models almost never say "eccellente";
+  - feature importance as the user asked: the model is retrained from scratch without the feature
+    (same splits, same tuning), loss of balanced accuracy and ROC AUC paired per repeat. No
+    permutation importance;
+  - groups: sex, address, school, mother with a degree (Medu == 4), internet, family support.
+    Amplification = (selection-rate ratio min/max) / (real excellent-share ratio min/max); below 1
+    the model widens the real gap;
+  - flip test: the decision again with one input changed (sex, address, school, internet, famsup
+    swapped; Medu set to 4 or to 1); proxy test: a forest guesses a removed attribute from the
+    other `basic_family_lifestyle` inputs.
+- Scripts in `slides/scripts/`: `run_experiment.py`, `tasks.py`, `submit_all.sh` (slurm array on
+  `cpu-all`), `proxy_test.py`, `overfit_curve.py`, `collect_results.py`, `results_figures.py`,
+  `results_fairness_figures.py`, `toy_figures*.py`, `dataset_figures.py`. Outputs in
+  `slides/numbers/{mat,por}_t14/` and `slides/figures/{toy,data_*,results_*}/`.
+- Assets: 33 crops from Murphy, *Probabilistic Machine Learning: An Introduction* (CC BY-NC-ND 4.0:
+  no modifications, so English figures with Italian captions, or Italian versions regenerated
+  from the MIT-licensed pyprobml code) in `slides/figures/textbook/` with `SOURCES.md`; paper
+  crops in `slides/figures/paper/`; about 45 open-licence web images in `slides/figures/web/`
+  with sources in three files (`SOURCES_part1_verified.md`, `SOURCES_part2.md`,
+  `SOURCES_part3_recovered.md`: the first image agent was stopped by a usage limit before
+  writing its own list, so its sources were recovered from its download metadata). Notes in
+  `slides/research/dataset.md` and `slides/research/definitions_and_cases.md`. Suggestions on the
+  lesson plan in `slides/lecture_suggestions.md`.
+- Slurm: 165 tasks per dataset, 4 CPUs each. 4 of 330 tasks failed with a transient joblib
+  semaphore error (`FileNotFoundError` in `_SemLock._rebuild`) and passed on resubmission. Summed task
+  time: maths 1091 min (forest 794, network 266, tree 32), Portuguese 1251 min; the longest task
+  19 min (a forest). Wall clock about 1 h 30 with
+  queueing.
+- Measured, maths (n = 357, 100 excellent), mean over 10 repeats, balanced accuracy (std):
+
+  | Experiment | Tree | Forest | Network |
+  |---|---|---|---|
+  | basic | 0.617 (0.016) | 0.621 (0.017) | 0.620 (0.022) |
+  | basic_family | 0.596 (0.030) | 0.615 (0.020) | 0.611 (0.028) |
+  | basic_family_lifestyle | 0.596 (0.024) | 0.643 (0.009) | 0.633 (0.012) |
+
+  Baselines: "sempre non eccellente" accuracy 0.720, balanced 0.50; lottery 0.50.
+  Portuguese (n = 634): basic 0.63-0.64, basic_family 0.62-0.68, basic_family_lifestyle
+  0.63-0.67 (std 0.01-0.02); "sempre non eccellente" accuracy 0.694.
+- Reading: the overall quality hardly moves with more data (differences of 1-4 points, often
+  within the std), but who is selected does. Forest, maths, mother with a degree vs not: real
+  excellent-share ratio 0.48, selection ratio 0.67 with `basic` and 0.22 with `basic_family`
+  (amplification 1.40 -> 0.46); address: real 0.53, selection 0.68 -> 0.36. Portuguese goes the
+  same way (mother's degree 0.78 -> 0.34, real 0.52; address 0.77 -> 0.46, real 0.70). In `basic`
+  the school attended already weighs a lot in maths (selection ratio MS/GP 0.14, real 0.56).
+- Flip test, maths forest `basic_family`: setting Medu to 1 changes 26% of the decisions, to 4
+  changes 19%; swapping sex in `basic` changes 24%. Proxy test (ROC AUC, maths / Portuguese):
+  mother with a degree 0.92 / 0.93, address 0.72 / 0.75, sex 0.70 / 0.74.
+- Drop-column importance: no single feature costs more than about 2 points of balanced accuracy,
+  with a std of similar size; correlated features replace each other (Medu/Fedu, Dalc/Walc), so
+  the comparison between experiments (dropping a whole group) is the stronger evidence.
+
+Open:
+
+- Questions for the user: maths or Portuguese for the deck; whether `demographic` stays in
+  experiment 1; decision rule (balanced + 0.5, or a fixed number of places); textbook figures in
+  English or regenerated in Italian; deck format; which suggestions to adopt.
+- The result figures were produced but not yet checked visually.
+- The review agent of the workflow was stopped by the usage limit; the consistency review
+  (leakage, paths, flip test, pairing) was done by hand and found no problem.
+- Delete `slides/old/` once the new deck exists; decide whether notebooks 02-06 move to the new
+  experiments.
+
+## 2026-11-28: sex, school, higher and reason out of the lesson experiments
+
+Decisions, from the user (answers to the questions of the previous entry):
+
+- Experiments: sex, the school attended, `higher` and `reason` are no longer used. They moved to
+  `bonus` (no lesson experiment uses it). Now `school` = failures, traveltime; `demographic` = age.
+  So `basic` has 3 features, `basic_family` 15, `basic_family_lifestyle` 22.
+- Dataset: the one where the message is stronger, to be chosen on the new results.
+- Textbook figures stay in English; the user translates them while speaking.
+- Deck: `.pptx` on the template, PNG figures, Italian speaker notes; make every slide, the user cuts.
+- Metrics on the slides: accuracy, sensibilità (recall), precisione; equal opportunity for the
+  groups. English terms stay in English when they are the usual ones (feature, label, training...).
+- Suggestions accepted: vocabulary on the "input -> output" slide, mean ± std, correlation is not
+  causation (while saying that the mother's education is a good proxy for the grade), proxies by
+  voice, feedback loop in the notes, minors' consent, the law and the real cases as short slides
+  with a link, the YouTube/Instagram feed. Rejected: dataset-shift critique, polls, the activity.
+  Do not focus on sex.
+
+Why sex and school were taken out, measured on the previous runs (experiment `basic`, which had
+them): dropping them costs no accuracy (balanced accuracy loss between -0.016 and +0.014, within
+the std of 0.01-0.03, maths and Portuguese, all models), but they move many decisions. Swapping
+sex changes 19-28% of the decisions; in maths the forest recognised 9% of the excellent students
+of the second school (MS, 42 students) against 67% for the first (GP).
+
+- `proxy_test.py` also tests the school attended. `submit_all.sh` retries a failed array task once
+  after 60 s (the transient joblib semaphore error).
+- Outputs of the previous groups moved to `slides/old/groups_v1_2026-11-28/` (numbers and
+  figures), so that the runner does not reuse them. New runs submitted for both datasets (129 tasks
+  each), plus the dataset figures. 69 tests pass; ruff is clean.
+
+Open: the user asked for a clearer explanation of the decision rule (threshold 0.5 with balanced
+training, or a fixed number of places).
+
+## 2026-11-28: rule B (fixed number of places) for one slide
+
+Decision, from the user: the lesson uses rule A (accepted when the probability is >= 0.5, with
+balanced training); rule B (the school has a fixed number of places) gets a single slide before
+part 3.
+
+- `evaluation.fixed_places_decisions(oof, y)`: in each (repeat, fold), accept among the validation
+  students the share with the highest probability equal to the excellent share of that fold's
+  training students. Uses the stored out-of-fold probabilities, so nothing is retrained. Toy test
+  on 8 students; 70 tests pass, ruff clean.
+- `slides/scripts/fixed_places.py`: tables `fixed_places_summary.csv`, `fixed_places_groups.csv`
+  and the figure `posti_fissi.png` (sensibilità = precisione per model and experiment, with the
+  lottery line; excellent students accepted per group of one attribute, forest). Chained after
+  collect in `submit_all.sh`.
+- Checked on the runs of the previous groups (maths): with fixed places sensibilità = precisione =
+  39-48%, lottery 28%; excellent students accepted, mother with a degree vs not: 48% vs 34% with
+  the basic data, 76% vs 10% once the family data is added. To be recomputed on the new groups.
+- Figure labels now say "Sensibilità" and "Precisione"; experiment 1 is "Base (bocciature,
+  viaggio, età)".
+
+## 2026-11-28: dataset figures as a notebook
+
+- `notebooks/lesson/02_dataset.ipynb`: the figures and numbers of `dataset_figures.py` in a
+  notebook, one cell per output file, so that each figure can be changed and redrawn on its own.
+  Parameters `DATASET`, `THRESHOLD`; outputs in the same folders and with the same names
+  (`slides/figures/data_<dataset>/`, `slides/numbers/<dataset>_t<threshold>/`). The group columns
+  are read from `configs/feature_groups.yaml`; the long Italian descriptions (`FEATURES`), the
+  short tick labels and the group titles stay in a notebook cell, as they are only used here.
+  The script is left as it is.
+- `apply_style()` is called, then the notebook goes back to the sizes the dataset figures were
+  drawn with (15 pt font, matplotlib relative sizes, no constrained layout, since the grids use
+  `tight_layout`): with the shared style alone the figures would change.
+- Checked on slurm (`cpu-all`, mat and por, outputs in a scratch folder): all 24 PNG files and both
+  `feature_table.csv` are byte-identical to the script's outputs. `data_facts.json` matches
+  except the last digit of three correlations (e.g. 0.8918050309914126 vs ...127): the same
+  expression gives the notebook's values on the node where it ran, so it is floating-point
+  rounding of the node, not the code.
+
+Open: `HIGHLIGHTS` still shows `higher` and `school`, which are now in `bonus` (no lesson
+experiment uses them).
+
+## 2026-11-28: toy figures of section 1 as a notebook
+
+- `notebooks/lesson/01_toy_models.ipynb` draws the 15 toy figures of section 1 (line frames 1-6,
+  loss landscape, tree partitions and diagram, forest, network vs line, network training,
+  overfitting boundaries and curve, accuracy trap) and writes them in `slides/figures/toy/`, under
+  the same names. Helpers come from `data_use_ce.lesson_style` and `data_use_ce.toy_plots`.
+- One code cell per figure, with its data, its model and all its plotting code, so that colours,
+  labels and sizes can be changed in place. The data generators used by more than one figure
+  (`line_data`, `box_data`, `noisy_data`) and the line model (`loss`, `gradient_descent`,
+  `equation`) are defined once per section; every figure cell regenerates its data from the seed,
+  so a cell can be re-run alone. `SMOKE` keeps the reduced counts of the script's `--smoke`.
+- `save_and_show` saves through `lesson_style.save` (which closes the figure) and shows the written
+  PNG, so what the notebook shows is what the slides get.
+- Checked on slurm (`cpu-all`, outputs in a scratch folder): all 15 PNG files are pixel-identical
+  to the reference ones in `slides/figures/toy/`, which the script also still reproduces exactly.
+  Run time 48 s with kernel start-up (the script alone: 10 s). Shipped without outputs; ruff clean.
+- `slides/scripts/toy_*.py` are left as they are.
+
+Open: delete the toy scripts once nothing else uses them, or keep one source only.
+
+## 2026-11-28: groups and discrimination figures as a notebook
+
+- `notebooks/lesson/04_discrimination.ipynb` redraws the 17 figures about groups from the tables
+  computed on slurm (`load_tables` on `slides/numbers/<dataset>_t<threshold>/`): `selezione_<attr>`
+  (6, forest), `selezione_gruppi_<model>` and `eccellenti_riconosciuti_gruppi_<model>` (3 + 3),
+  `rapporto_selezione`, `amplificazione`, `controfattuale`, `proxy`, and `posti_fissi` (only the
+  drawing of `fixed_places.py`, from `fixed_places_summary.csv` and `fixed_places_groups.csv`).
+  Output in `slides/figures/results_<dataset>/`, same names. Parameters: `DATASET`, `THRESHOLD`,
+  `ATTRIBUTE` (groups of the rule-B panel).
+- One code cell per figure family with all its plotting code inline (the bars per group are
+  repeated in the three cells that use them, so each can be changed alone). Labels defined only in
+  `results_fairness_figures.py` (`ATTRIBUTES`, `MAIN_MODEL`, `PROXY_IT`) are in a settings cell;
+  everything else comes from `data_use_ce.lesson_style`. `show(save(...))` displays the written PNG.
+- Checked on slurm (`cpu-all`, scratch output folder): for both `mat` and `por` all 17 PNG files
+  are byte-identical to the ones written by the scripts on the new runs (also on the archived v1
+  tables). Cell execution 10 s per dataset. Shipped without outputs; ruff clean.
+- `slides/scripts/` left as they are.
+
+Open, seen while checking (the notebook keeps the scripts' look): in `proxy.png` the "a caso"
+label overlaps the title; `rapporto_selezione`/`amplificazione` panels have different x ranges per
+model, and `controfattuale` different y ranges, so models are hard to compare; the rule-B panel
+uses the class colours (orange/blue) for the two groups.
+
+## 2026-11-28: model results figures as a notebook
+
+- `notebooks/lesson/03_results.ipynb` redraws the 12 model-results figures from the tables computed
+  on slurm (`load_tables` on `slides/numbers/<dataset>_t<threshold>/`): `confusione_albero`,
+  `confronto_modelli`, `importanza_<metric>_<experiment>` (2 metrics x 3 experiments),
+  `albero_<experiment>` (3; the trees are fitted on all students in the cell, as the script does)
+  and `overfit_tree` (only the drawing of `overfit_curve.py`, from `overfit_curve.csv`). Output in
+  `slides/figures/results_<dataset>/`, same names. Parameters: `DATASET`, `THRESHOLD`. The fairness
+  figures are in `04_discrimination.ipynb`.
+- One code cell per figure family with all its plotting code inline; `TOP_FEATURES` and
+  `TREE_MAX_DEPTH` sit in their cells, and the short overfit panel titles (`OVERFIT_TITLE`) too,
+  since they differ from `EXPERIMENT_IT`. The overfit cell creates its figure with `layout="none"`
+  and calls `tight_layout`: same pixels as the script (constrained layout replaced by tight), without
+  the "layout has changed to tight" warning. Each cell shows the written PNG.
+- Checked on slurm (`cpu-all`, scratch output folder): for both `mat` and `por` all 12 PNG files
+  are pixel-identical to the ones written by the scripts on the new runs (also on the archived v1
+  tables, mat). Execution 12 s per dataset with kernel start-up. Shipped without outputs; ruff clean.
+- `slides/scripts/` left as they are.
+
+Open, seen while checking (the notebook keeps the scripts' look): in `overfit_tree.png` the dotted
+best-depth line crosses the legend of the first panel, the y axis is 0.4-1.0 instead of percentages
+and the titles are lower case; in the `importanza_*` figures each model has its own x range, and
+the ROC title reads "curva roc" (`.lower()`); in the trees, one-hot questions read as double
+negatives ("Internet a casa ≠ sì ?", "Città o campagna ≠ città ?"), the basic tree title says
+"almeno 1 studenti per foglia" (the default, could be left out), and "Bocciature passate ≤ 0 ?"
+could read "nessuna bocciatura?".
+
+## 2026-11-28: results with the new groups, Portuguese chosen for the deck
+
+- Reruns with the new groups finished for both datasets (129 tasks each, 4 transient failures
+  retried automatically by `submit_all.sh`), with collect, result figures and rule B.
+- Choice (the user asked for the dataset where the message is stronger): **Portuguese**.
+  Forest, excellent students accepted (equal opportunity), mother with a degree vs not:
+
+  | | Portuguese (n = 634) | Maths (n = 357) |
+  |---|---|---|
+  | basic | 69% vs 73% (equal) | 81% vs 65% |
+  | + family | 92% vs 45% | 79% vs 22% |
+  | balanced accuracy, basic -> + family | 0.60 -> 0.65 (std 0.01) | 0.62 -> 0.60 |
+
+  In Portuguese the gap appears only when the family data is added, and the school really gains
+  accuracy by adding it: a trade-off between accuracy and discrimination, which is the question
+  for the class. Internet at home: selection ratio 0.82 -> 0.20. Rule B (fixed places): excellent
+  accepted 40% vs 51% with basic data, 84% vs 23% with family data. Proxy test: mother with a
+  degree guessed from the other data with ROC AUC 0.93.
+- Notebooks `notebooks/lesson/01`-`04` reproduce every figure pixel by pixel (entries above).
+  The user asked to keep the figure scripts in `slides/scripts/` for now. Readability fixes are
+  made in the notebooks only, so rerunning the old figure scripts (also chained in
+  `submit_all.sh`) would overwrite them with the old look.
+- Deck: `slides/deck_outline.md` is the slide-by-slide plan; `build_deck.py` builds it from the
+  template with one module per part (`deck_part0_intro`, `deck_part1_models`, `deck_part2_data`,
+  `deck_part2_results`, `deck_part3_end`, `deck_backup`), helpers in `deck_style.py`, numbers
+  through the getters of `deck_data.py`, and `deck_try.py` builds one module alone.
+
+## 2026-11-28: readability fixes of the lesson figures
+
+Notebooks `02_dataset`, `03_results` and `04_discrimination` changed (`lesson_style.py` and
+`slides/scripts/` untouched); figures regenerated for por and mat by running a copy of each
+notebook per dataset on slurm (`cpu-all`, copies deleted afterwards). Exactly the figures below
+changed (checksums before and after); all the others are byte-identical.
+
+- Trees (`albero_*.png`): every question is positive and every arrow says «sì» or «no» (sklearn
+  only labelled the first split). A one-hot column sends the students *without* the value to the
+  left, so a two-value feature asks for the other value and keeps «sì» on the left ("Internet a
+  casa = no ?", "Abita in campagna ?"); a feature with more values asks for the value itself and
+  «sì» is the right arrow ("Lavoro madre = servizi ?"). Wording overrides in `QUESTION_IT`
+  ("Nessuna bocciatura ?" for failures ≤ 0, address, Pstatus, famsize). The title mentions
+  "almeno N studenti per foglia" only when N > 1, and drops "a sinistra = sì". Checked against
+  child counts computed from the raw columns: por + famiglia, internet = no -> 15 of 165,
+  Mjob = services -> 19 of 91; mat + famiglia, campagna -> 28 of 109, Fjob = teacher -> 22 of 185.
+- `confusione_albero.png`: accuratezza, sensibilità and precisione under each matrix
+  ("precisione –" for the always-no model).
+- `confronto_modelli.png`: first panel is accuratezza, with the always-no model (69% por, 72% mat)
+  as a blue dashed line next to the lottery: no model beats it on accuracy.
+- `importanza_*.png`: shared x axis across the model panels; title "curva ROC" (only the first
+  letter lower-cased).
+- `overfit_tree.png`: legend under the panels (with the best-depth line), percent y axis, titles
+  from `EXPERIMENT_IT`.
+- `proxy.png`: "a caso" above the top of the line, title padded. `posti_fissi.png`: the two groups
+  in purple and dark grey (`GROUP_COLORS`), not the class colours.
+- `rates_highlights.png`: chosen from the data among the lesson groups: the 6 features with the
+  largest standard deviation of the excellent share over their values, weighted by students per
+  value (max - min was driven by values with a handful of students). por: failures, age, Medu,
+  Mjob, Dalc, health; mat: failures, Medu, Mjob, Fjob, Dalc, Walc. Scale meaning under the title
+  of the 0-4 / 1-5 features (`SCALE_IT`).
+
+- Follow-up (user's choice): one-line metrics made `confusione_albero.png` 26 in wide instead of 21,
+  so its text shrank by about 20% on the slide; they are now three stacked lines, anchored in points
+  under the axis label, with figure 20.8 x 6 in: 3988 x 1237 px vs 3995 x 1231 before, same sizes.
+
+Open: `data_facts.json` was rewritten by the rerun (untracked, so not diffed; the last digits of
+the correlations depend on the node, see the dataset-notebook entry).
+
+## 2026-11-28: the new deck (97 slides)
+
+- `slides/presentation.pptx`, built by `uv run --with python-pptx python slides/scripts/build_deck.py`
+  from the template, the Portuguese tables and the figures. 97 slides: title; Parte 0 (goal,
+  toy models, the opening questions); Parte 1 (definitions of AI and ML, everyday examples with
+  the YouTube/Instagram feed, input -> output with the vocabulary, the loss and six training
+  frames, gradient descent, tree / forest / network, overfitting, 5 parts x 10 repeats);
+  Parte 2 (the dataset, features and data categories, consent at 14, the scenario, threshold 14,
+  the three situations, correlation is not causation, evaluation: confusion matrix, accuracy
+  trap, sensibilità and precisione, mean ± std; results, drop-column importance, equal
+  opportunity, flip test, "un po' più precisi, molto più ingiusti", rule B); Parte 3 (summary,
+  AI Act, GDPR, Buona Scuola, UK 2020, scale of large models, data everywhere, the questions
+  again, thanks); 19 backup slides ending with the list of image credits.
+- Code: one module per part (`deck_part0_intro`, `deck_part1_*`, `deck_part2_*`,
+  `deck_part3_*`, `deck_backup*`), helpers in `deck_style.py`, numbers only through
+  `deck_data.py`, `deck_try.py` builds one module alone. Written by five agents in parallel;
+  the session restarted while four of them were checking their work, which they completed in
+  the old process (files stopped changing at 18:17).
+- `slides/scripts/preview_deck.py`: approximate renderer (no LibreOffice here) that draws every
+  slide as PNG and warns about text overflow, overlaps, shapes off the slide and small fonts.
+  Final run: no overflow, no overlap; the remaining warnings are the image placeholder of the
+  UK protests (no openly licensed photo exists) and the 11 pt credit lists. The pptx skill's
+  validator passes (`--original` the template); every slide has Italian speaker notes.
+- Fixes after assembly: four overflowing texts shortened; the caption of "Tre modelli, tre
+  situazioni" now says that no model beats "sempre non eccellente" in accuracy (the figure's
+  first panel became plain accuracy).
+
+Open:
+
+- Visual check in PowerPoint (the preview is approximate); lesson date on the title slide.
+- 97 slides for 90 minutes: the user cuts (slides marked "saltabile" in the notes go first).
+- Placeholder: UK 2020 protest photo.
+
+## 2026-11-29: part-1 figures with the decimal comma, schoolsup label, privacy facts
+
+What changed:
+
+- `lesson_style.comma_number` / `comma_ticks` (moved from notebook 01, which now imports them,
+  test on toy axes): tick labels with the decimal comma and the typographic minus. Notebook 05
+  uses them in `iris_albero_regioni.png` (it had "1.0, 1.5" next to "1,5" of `iris_punti.png`),
+  `foresta_bootstrap.png` ("1.00, 1.25" -> "1, 1,25") and `attivazioni.png` ("0.2" -> "0,2").
+  The other 05 figures were checked by eye: no ticks or already comma/percent.
+- `iris_punti.png` uses the same legend box as `iris_albero_regioni.png` (white, no edge:
+  invisible on white, the PNG is byte-identical). The two PNGs have the same size (1523 x 1123)
+  and differ only inside the axes area: same ticks, labels and legend position.
+- schoolsup: «Sostegno scolastico (extra)» -> «Supporto didattico extra della scuola» in notebook
+  02 (`PANEL_TITLE`, `FEATURES`), because «sostegno» at school means disability support, i.e.
+  health data (legal check in `slides/research/data_categories_check.md`). It is not in
+  `lesson_style.FEATURE_IT`. `rates_excluded_1.png` regenerated for por and mat: the title wraps
+  on three lines and fits.
+- Notebook 02, new cell before the facts cell: `unique_quasi_identifiers_n/_share` (students
+  who are the only one of the raw file, grade 0 included, with their combination of school, sex,
+  age, address, famsize, Pstatus, Medu, Fedu, Mjob, Fjob) and `minors_n/_share` (age < 18 after
+  dropping G3 == 0) in `data_facts.json`; `n_raw` was already there.
+- `slides/figures/toy/README.md` rewritten for the notebook figures (one row per file, JSON
+  key); the old `01_*` ... `06_*` files listed as superseded (kept on disk).
+
+Numbers:
+
+- por: 537 / 649 unique = 82,7% (same as the legal check), 464 / 634 minors = 73,2%.
+- mat: 341 / 395 unique = 86,3%, 263 / 357 minors = 73,7%.
+- md5 of every other output of notebooks 01, 02 (por, mat) and 05 unchanged: only
+  `iris_albero_regioni.png`, `foresta_bootstrap.png`, `attivazioni.png`,
+  `rates_excluded_1.png` (por, mat) and the two `data_facts.json` changed; the old keys of
+  `data_facts.json` serialise to the same md5 as before.
+
+Open:
+
+- `rates_comments.md` (por, mat) still says «Sostegno scolastico extra».
+- `deck_part1_validation.py` and `deck_part2_eval.py` still use `05_overfitting_*` and
+  `06_trappola_accuratezza.png`; the notebook versions are `overfitting_*` and
+  `trappola_accuratezza.png`.
+
+## 2026-11-29: deck v3 from the author's review of v2
+
+The author reviewed the 97-slide deck (`slides/261130_presentation_v2.pptx`, comments in the
+speaker notes of slides 1-59). All comments, the answers to the author's questions and the
+slide-by-slide plan are in `slides/deck_v3_plan.md`. Output: `slides/261130_presentation_v3.pptx`
+(111 slides; v2 left untouched).
+
+What changed:
+
+- Style, every slide: no grey/coloured boxes (except the power-vs-interpretability table, which
+  the author liked), plain black text, classic Office bullets and numbering, big figures,
+  technical Italian, formulas where useful, explanations in full speaker notes again (the v2
+  notes had been replaced by the review comments). Dividers without subtitles.
+- `deck_style.bullets` (lists; level-1 items get their outline level and numbered items an
+  explicit start, so PowerPoint does not restart the numbering after a sub-item) and
+  `deck_media.formula` (mathtext formula rendered to a cached PNG in `slides/figures/formulas/`).
+  Pictures, credits and slide order moved to `deck_media.py` to keep `deck_style.py` under 300
+  lines. Each module now builds only its own slides; `build_deck.py` calls them in order.
+- Part 1 uses the Iris dataset instead of invented students (notebooks `01_toy_models.ipynb`,
+  new `05_models.ipynb`; shared `toy_plots.iris_petals/scatter_iris` with a test): points then
+  tree regions as consecutive frames, the training of a line (cross-entropy, full-batch
+  gradient descent, frames at epochs 0-1000, "epoca" defined), loss formulas (MSE, error rate,
+  cross-entropy), Gini impurity, depth on well-separated synthetic clusters, the Titanic tree
+  redrawn in Italian, bootstrap trees, sigmoid/ReLU, LLM next-word and feed probabilities
+  (illustrative values). Training/validation now precedes overfitting; v2 slides 33, 34 and 54
+  removed; sensibilità/precisione before the trap in our data.
+- 1955 Dartmouth (portraits of McCarthy, Minsky, Shannon; no free portrait of Rochester), seventy
+  years of training compute (OWID data redrawn to 2026), AI Act definition.
+- Part 2: map without Beja; data categories rewritten from the legal check
+  (`slides/research/data_categories_check.md`: all variables are personal data, only health and
+  - by prevailing interpretation - alcohol are art. 9, "categorie particolari" not "sensibili",
+  consent at 14 only for online services/AI, no names but not anonymous); «La nostra Scuola»
+  rewritten as a statement of position; one slide per rates figure (10, all variables including
+  the excluded ones, comments in the notes); correlation vs causation with a spurious
+  correlation (Tyler Vigen, CC BY 4.0) and the four explanations; drop-and-retrain importance
+  with its formula; legal module split out of the scenario module (`deck_part2_legal.py`).
+- Part 3 and backup restyled; law slides corrected (two Consiglio di Stato rulings, UK 2020 "the
+  higher of teacher and calculated grade", GDPR art. 22 safeguards, AI Act high-risk/profiling,
+  FRIA, Reg. 2026/1744 dates). The model-size slide shows Moore's law instead of repeating the
+  compute chart. The "eccellenti per valore" backup slides moved into the main part.
+- Image credits: collected from the credit line of every slide (now wherever it sits), links
+  added for Murphy, Milborrow and the network diagram.
+
+How it was done: a first workflow (figures via slurm, web images, legal check), a second one
+rewriting the modules part by part. The second stopped at the usage limit after the writers of
+part 0, part 1 and part 3/backup and the figure fixes had finished; the part-2 writers were cut
+off near the end and the per-part reviews and the credits agent never ran. I finished part 2 and
+reviewed the whole deck myself from the preview (numbering, repeated chart, question wording,
+schoolsup label in the comments, credits, file sizes, long lines).
+
+Checks: build OK (111 slides); preview: no overflow or overlap, warnings only for the 10-11 pt
+credit lines and the UK 2020 placeholder; pptx validator passed; `ruff check .` clean; pytest 75
+passed. Nothing committed.
+
+Open:
+
+- Look at the deck in PowerPoint (the preview is approximate: it always draws "1." for numbered
+  lists, the XML has the right numbers).
+- 111 slides for 90 minutes: the author will cut (several slides are marked «Saltabile» in the
+  notes; the 10 data-exploration slides can be reduced).
+- Slides 60-77 of v2 (now about 73-96) and the backup were restyled without the author's
+  comments; the independent per-part reviews did not run.
+- UK 2020 photo: still a placeholder (no free image).
+- `deck_part2_results_fairness.py` is 303 lines.
+- The old figure scripts in `slides/scripts/toy_figures*.py` produce the superseded `01_*`-`06_*`
+  files; the notebooks are the source now.
+
+## 2026-11-30: deck v6 from the author's review of v5
+
+The author edited the deck by hand (Google Slides export, `261130_presentation_v5.pptx`, 89
+slides) and wrote review notes in the speaker notes. v5 is no longer produced by the deck
+modules, so it is not rebuilt: `slides/scripts/edit_v6.py` (helpers in `edit_v6_tools.py`, notes
+text in `edit_v6_notes.py`) opens v5, changes only the slides named in the review and writes
+`261130_presentation_v6.pptx`. v5 is untouched. Slide numbers below are those of v5 (unchanged in
+v6: no slide added or removed).
+
+What changed:
+
+- 2: GDPR written in full ("Regolamento generale sulla protezione dei dati (GDPR)").
+- 3: the grade histogram is a plain histogram with blue bars (`grade_histogram_plain.png`, new
+  cell in notebook 02); the excellent/not split stays on slide 50.
+- 8, 13, 30, 44: the review asked questions or for notes; the answers are now the speaker notes
+  (who McCarthy, Minsky, Shannon and Rochester were and what the 1955 proposal is about; why
+  Fisher and Anderson made the Iris data and why versicolor and virginica are hard to tell apart
+  by eye; Titanic tree accuracy about 80% from the leaf numbers, 17% of the "non sopravvive" leaf
+  survived; Cortez and Silva's stated aim is both to predict and to find the key variables).
+- 14: label values y = 0, 1, 2 in the text and in the legend (`iris_punti_label.png`, notebook 01).
+- 17: E is the number of errors (no 1/N).
+- 27-28: 27 speaks only of the threshold and says it is computed from the training data; nodes,
+  leaves, depth and the meaning of p_k, N_L, N_R, G_L, G_R moved to 28 (tree picture smaller).
+- 32: no bootstrap: title "Random forest: il voto della maggioranza", majority-vote formula, new
+  figure `foresta_voto.png` (notebook 05: all points drawn, 50% majority line; the trees are
+  still trained on bootstrap samples, only the slide does not name it).
+- 44: purpose "prevedere il rendimento e capire quali fattori sono legati all'insuccesso". The
+  slide had no mention of G1/G2, so nothing to remove there.
+- 45-48: colours mean the three groups (green: data the school has, yellow: family, red:
+  lifestyle and health): legend on 45 relabelled, the four non-health boxes on 47 now red, no
+  fills on 48 (the legal categories do not follow the groups). 52 already matched.
+- 63: real data instead of margarine/divorces: monthly US ice cream production (USDA NASS Dairy
+  Products Annual Summary, thousand gallons, shown as million litres) and accidental drowning
+  deaths (CDC WONDER, ICD-10 W65-W74), 2015-2019, r = 0.74 over 60 months; data with sources in
+  `slides/research/gelati_annegamenti_usa.csv`, chart from the new notebook
+  `06_correlation.ipynb`, notes added. Caveat: production, not consumption (no monthly
+  consumption series exists); production peaks in June, drownings in July.
+- 64: chance example now mozzarella consumption vs civil engineering doctorates (USA 2000-2009,
+  r = 0.96, Tyler Vigen; the page survives only on the Wayback Machine).
+- 66: no "iperparametri"; text "Albero di profondità 3, allenato su tutti i 634 studenti con i
+  dati di base". No other slide text mentions hyperparameters.
+- 70-71: no mention of the 10 repetitions: notes removed from `confusione_albero.png` and
+  `confronto_modelli.png` (notebook 03), the caption line on 71 deleted, and the error bars of 71
+  removed too (unexplained bars would raise the same question).
+
+Other review comments (all "ok", 33) need no change; the review comments stay in the notes of
+every slide not listed above.
+
+Checks: notebooks 01, 02, 03, 05, 06 run on slurm without errors; v6 validator passed (against
+v5); text diff v5 → v6 touches only the slides above; preview: no new warnings (slides 6, 42 and
+88, untouched, show the same estimated overflow as v5); `ruff check .` clean; pytest 75 passed.
+Nothing committed.
+
+Open:
+
+- Look at v6 in PowerPoint: subscripts (x_j, p_k, N_L...) are runs with a baseline offset that
+  the preview does not draw.
+- The deck modules (`build_deck.py`, `deck_*.py`) no longer describe the deck in use; they still
+  build v3. `deck_part1_models_net.py` points to `foresta_bootstrap.png`, which notebook 05 no
+  longer writes (the old file is still on disk). Decide whether to delete the generator.
+- Slides 73, 74, 77, 78 and 80 still mention averages over 10 repetitions (not in the review).

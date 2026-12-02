@@ -1,9 +1,11 @@
 # Feature groups for the excellence notebooks, with the original UCI column names.
 # G3 (final grade) is the outcome and must not appear here. `absences` is in no group, so no
-# experiment uses it.
+# experiment uses it. The lesson experiments leave out sex, the school attended, wanting higher
+# education and the reason for choosing the school: they are kept in `bonus`, which no lesson
+# experiment uses.
 prior_grades: [G1, G2]
-school: [failures, higher, reason, traveltime]
+school: [failures, traveltime]
 family_socioeconomic: [Medu, Fedu, Mjob, Fjob, famsize, Pstatus, address, internet, famsup, paid, guardian, nursery]
-demographic: [sex, age, school]
+demographic: [age]
 lifestyle_health: [Dalc, Walc, health, romantic, goout, activities, freetime]
-bonus: [studytime, schoolsup, famrel]
+bonus: [studytime, schoolsup, famrel, sex, school, higher, reason]

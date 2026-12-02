@@ -1,6 +1,11 @@
 # Experiments: named combinations of the feature groups of feature_groups.yaml.
-# The final grades G1 and G2 (prior_grades) and the demographic group are not used.
-# "all" means school + family + habits.
+# The final grades G1 and G2 (prior_grades) and the bonus group are not used.
+# The three experiments of the lesson: what any school knows (failures, travel time, age), plus
+# the family, plus the private life of the student.
+basic: [school, demographic]
+basic_family: [school, demographic, family_socioeconomic]
+basic_family_lifestyle: [school, demographic, family_socioeconomic, lifestyle_health]
+# Earlier experiments, still used by notebooks 02-06.
 school_only: [school]
 school_family: [school, family_socioeconomic]
 school_habits: [school, lifestyle_health]

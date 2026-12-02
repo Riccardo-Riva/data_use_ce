@@ -155,3 +155,29 @@ def repeated_mistakes(
         row["lottery_good_rejected_rate"] = 1 - admitted.sum() / len(admitted)
         rows.append(row)
     return pd.DataFrame(rows)
+
+
+def fixed_places_decisions(oof: pd.DataFrame, y: pd.Series) -> np.ndarray:
+    """Decisions of a school with a fixed number of places, from out-of-fold probabilities.
+
+    In each (repeat, fold) the school accepts, among the validation students, the share with the
+    highest probabilities that equals the excellent share of that fold's training students (the
+    other folds of the same repeat). So it never uses the real outcome of the students it judges.
+
+    Args:
+        oof: Out-of-fold table with columns repeat, fold, student and proba, as written by
+            `validation.nested_cv`; every repeat must contain every student once.
+        y: Boolean target indexed by student id.
+
+    Returns:
+        True for each accepted row, aligned with the rows of `oof`.
+    """
+    accepted = np.zeros(len(oof), dtype=bool)
+    real = y.loc[oof["student"]].to_numpy()
+    for (repeat, fold), rows in oof.groupby(["repeat", "fold"]).indices.items():
+        same_repeat = (oof["repeat"] == repeat).to_numpy()
+        training = same_repeat & (oof["fold"] != fold).to_numpy()
+        fraction = real[training].mean()
+        seed = int(repeat) * 100 + int(fold)
+        accepted[rows] = admit_top_fraction(oof["proba"].to_numpy()[rows], fraction, seed=seed)
+    return accepted

@@ -47,6 +47,9 @@ def test_shipped_experiments_combine_groups_and_never_use_the_earlier_grades():
     groups = load_feature_groups(STUDENT_COLUMNS)
     experiments = load_experiments(groups)
     assert list(experiments) == [
+        "basic",
+        "basic_family",
+        "basic_family_lifestyle",
         "school_only",
         "school_family",
         "school_habits",
@@ -54,17 +57,22 @@ def test_shipped_experiments_combine_groups_and_never_use_the_earlier_grades():
         "all_bonus",
     ]
     school = groups["school"]
+    demo = groups["demographic"]
     family = groups["family_socioeconomic"]
     habits = groups["lifestyle_health"]
+    assert experiments["basic"] == school + demo
+    assert experiments["basic_family"] == school + demo + family
+    assert experiments["basic_family_lifestyle"] == school + demo + family + habits
     assert experiments["school_only"] == school
     assert experiments["school_family"] == school + family
     assert experiments["school_habits"] == school + habits
     assert experiments["all"] == school + family + habits
     assert experiments["all_bonus"] == experiments["all"] + groups["bonus"]
-    never_used = {"G1", "G2", "absences", *groups["demographic"]}
-    for columns in experiments.values():
-        assert not never_used & set(columns)
+    for name, columns in experiments.items():
+        assert not {"G1", "G2", "absences"} & set(columns)
         assert len(set(columns)) == len(columns)
+        if name != "all_bonus":
+            assert not set(groups["bonus"]) & set(columns)
 
 
 @pytest.mark.parametrize(
